@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
       value: cookieValue,
       httpOnly: true,
       secure: secureCookie,
-      sameSite: "lax",
+      sameSite: "strict",
       path: "/",
       expires: expiresAt,
     });
