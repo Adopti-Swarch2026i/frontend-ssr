@@ -58,16 +58,12 @@ export class FirebaseAuthAdapter implements AuthRepository {
       email,
       password
     );
-    const idToken = await credential.user.getIdToken();
-    await postSessionCookie(idToken);
     return mapFirebaseUser(credential.user);
   }
 
   async signInWithGoogle(): Promise<User> {
     const provider = new GoogleAuthProvider();
     const credential = await signInWithPopup(requireAuth(), provider);
-    const idToken = await credential.user.getIdToken();
-    await postSessionCookie(idToken);
     return mapFirebaseUser(credential.user);
   }
 
@@ -82,17 +78,10 @@ export class FirebaseAuthAdapter implements AuthRepository {
       password
     );
     await firebaseUpdateProfile(credential.user, { displayName });
-    const idToken = await credential.user.getIdToken();
-    await postSessionCookie(idToken);
     return mapFirebaseUser(credential.user);
   }
 
   async signOut(): Promise<void> {
-    try {
-      await fetch("/api/session/logout", { method: "DELETE" });
-    } catch (err) {
-      console.warn("[auth] failed to clear session cookie:", err);
-    }
     await signOut(requireAuth());
   }
 
@@ -121,8 +110,25 @@ export class FirebaseAuthAdapter implements AuthRepository {
   }
 
   onAuthStateChanged(callback: (user: User | null) => void): () => void {
-    return firebaseOnAuthStateChanged(requireAuth(), (firebaseUser) => {
-      callback(firebaseUser ? mapFirebaseUser(firebaseUser) : null);
+    return firebaseOnAuthStateChanged(requireAuth(), async (firebaseUser) => {
+      if (firebaseUser) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          await postSessionCookie(idToken);
+          callback(mapFirebaseUser(firebaseUser));
+        } catch (err) {
+          console.warn("[auth] failed to sync session on state change:", err);
+          callback(null);
+        }
+      } else {
+        // Al desloguearse, limpiar la cookie en el servidor también
+        try {
+          await fetch("/api/session/logout", { method: "DELETE" });
+        } catch (err) {
+          console.warn("[auth] failed to clear session cookie:", err);
+        }
+        callback(null);
+      }
     });
   }
 }
